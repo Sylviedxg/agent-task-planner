@@ -1,0 +1,2155 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Agent 任务链规划器</title>
+  <script src="https://unpkg.com/react@18/umd/react.development.js"></script>
+  <script src="https://unpkg.com/react-dom@18/umd/react-dom.development.js"></script>
+  <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/mermaid@10/dist/mermaid.min.js"></script>
+  <script src="https://html2canvas.hertzen.com/dist/html2canvas.min.js"></script>
+  <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+SC:wght@400;500;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+  <style>
+    :root {
+      --bg-primary: #0a0a0f;
+      --bg-secondary: #12121a;
+      --bg-tertiary: #1a1a25;
+      --border-color: #2a2a3a;
+      --text-primary: #e8e8ed;
+      --text-secondary: #9898a8;
+      --accent-blue: #4a9eff;
+      --accent-purple: #a855f7;
+      --accent-green: #22c55e;
+      --accent-orange: #f97316;
+      --accent-pink: #ec4899;
+    }
+
+    * {
+      margin: 0;
+      padding: 0;
+      box-sizing: border-box;
+    }
+
+    body {
+      font-family: 'Noto Sans SC', sans-serif;
+      background: var(--bg-primary);
+      color: var(--text-primary);
+      min-height: 100vh;
+      line-height: 1.6;
+    }
+
+    /* 滚动条样式 */
+    ::-webkit-scrollbar {
+      width: 6px;
+      height: 6px;
+    }
+
+    ::-webkit-scrollbar-track {
+      background: var(--bg-secondary);
+    }
+
+    ::-webkit-scrollbar-thumb {
+      background: var(--border-color);
+      border-radius: 3px;
+    }
+
+    ::-webkit-scrollbar-thumb:hover {
+      background: var(--text-secondary);
+    }
+
+    .app-container {
+      display: flex;
+      min-height: 100vh;
+    }
+
+    /* 左侧面板 */
+    .left-panel {
+      width: 420px;
+      min-width: 420px;
+      background: var(--bg-secondary);
+      border-right: 1px solid var(--border-color);
+      display: flex;
+      flex-direction: column;
+      height: 100vh;
+      position: sticky;
+      top: 0;
+    }
+
+    .panel-header {
+      padding: 24px;
+      border-bottom: 1px solid var(--border-color);
+    }
+
+    .panel-header h1 {
+      font-size: 20px;
+      font-weight: 700;
+      margin-bottom: 4px;
+      background: linear-gradient(135deg, var(--accent-blue), var(--accent-purple));
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+    }
+
+    .panel-header p {
+      font-size: 13px;
+      color: var(--text-secondary);
+    }
+
+    .panel-content {
+      flex: 1;
+      overflow-y: auto;
+      overflow-x: hidden;
+      padding: 20px;
+      padding-bottom: 40px;
+    }
+
+    /* 步骤指示器 */
+    .steps-indicator {
+      display: flex;
+      gap: 8px;
+      margin-bottom: 24px;
+    }
+
+    .step-dot {
+      flex: 1;
+      height: 4px;
+      background: var(--border-color);
+      border-radius: 2px;
+      transition: all 0.3s ease;
+    }
+
+    .step-dot.active {
+      background: var(--accent-blue);
+    }
+
+    .step-dot.completed {
+      background: var(--accent-green);
+    }
+
+    /* 表单样式 */
+    .form-section {
+      margin-bottom: 24px;
+    }
+
+    .form-section-title {
+      font-size: 14px;
+      font-weight: 600;
+      color: var(--text-primary);
+      margin-bottom: 12px;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .form-section-title::before {
+      content: '';
+      width: 3px;
+      height: 14px;
+      background: var(--accent-blue);
+      border-radius: 2px;
+    }
+
+    .form-group {
+      margin-bottom: 16px;
+    }
+
+    .form-label {
+      display: block;
+      font-size: 13px;
+      color: var(--text-secondary);
+      margin-bottom: 6px;
+    }
+
+    .form-label .required {
+      color: var(--accent-pink);
+      margin-left: 2px;
+    }
+
+    .form-input,
+    .form-textarea,
+    .form-select {
+      width: 100%;
+      padding: 10px 12px;
+      background: var(--bg-tertiary);
+      border: 1px solid var(--border-color);
+      border-radius: 8px;
+      color: var(--text-primary);
+      font-size: 14px;
+      font-family: inherit;
+      transition: all 0.2s ease;
+    }
+
+    .form-input:focus,
+    .form-textarea:focus,
+    .form-select:focus {
+      outline: none;
+      border-color: var(--accent-blue);
+      box-shadow: 0 0 0 3px rgba(74, 158, 255, 0.1);
+    }
+
+    .form-textarea {
+      min-height: 80px;
+      resize: vertical;
+    }
+
+    /* 参与者选择 */
+    .participant-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 8px;
+    }
+
+    .participant-item {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      padding: 10px 12px;
+      background: var(--bg-tertiary);
+      border: 1px solid var(--border-color);
+      border-radius: 8px;
+      cursor: pointer;
+      transition: all 0.2s ease;
+    }
+
+    .participant-item:hover {
+      border-color: var(--accent-blue);
+    }
+
+    .participant-item.selected {
+      border-color: var(--accent-blue);
+      background: rgba(74, 158, 255, 0.1);
+    }
+
+    .participant-item.required {
+      opacity: 0.7;
+      cursor: not-allowed;
+    }
+
+    .participant-checkbox {
+      width: 16px;
+      height: 16px;
+      border: 2px solid var(--border-color);
+      border-radius: 4px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      transition: all 0.2s ease;
+    }
+
+    .participant-item.selected .participant-checkbox {
+      background: var(--accent-blue);
+      border-color: var(--accent-blue);
+    }
+
+    .participant-checkbox svg {
+      width: 10px;
+      height: 10px;
+      color: white;
+      opacity: 0;
+      transition: opacity 0.2s ease;
+    }
+
+    .participant-item.selected .participant-checkbox svg {
+      opacity: 1;
+    }
+
+    .participant-info {
+      flex: 1;
+    }
+
+    .participant-name {
+      font-size: 13px;
+      font-weight: 500;
+      color: var(--text-primary);
+    }
+
+    .participant-desc {
+      font-size: 11px;
+      color: var(--text-secondary);
+    }
+
+    /* 阶段配置 */
+    .stage-list {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+
+    .stage-item {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      padding: 12px;
+      background: var(--bg-tertiary);
+      border: 1px solid var(--border-color);
+      border-radius: 8px;
+      cursor: pointer;
+      transition: all 0.2s ease;
+    }
+
+    .stage-item:hover {
+      border-color: var(--accent-blue);
+    }
+
+    .stage-item.selected {
+      border-color: var(--accent-green);
+      background: rgba(34, 197, 94, 0.05);
+    }
+
+    .stage-number {
+      width: 24px;
+      height: 24px;
+      border-radius: 50%;
+      background: var(--border-color);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 12px;
+      font-weight: 600;
+    }
+
+    .stage-item.selected .stage-number {
+      background: var(--accent-green);
+    }
+
+    .stage-content {
+      flex: 1;
+    }
+
+    .stage-name {
+      font-size: 13px;
+      font-weight: 500;
+    }
+
+    .stage-desc {
+      font-size: 11px;
+      color: var(--text-secondary);
+    }
+
+    .stage-toggle {
+      width: 40px;
+      height: 22px;
+      background: var(--border-color);
+      border-radius: 11px;
+      position: relative;
+      transition: all 0.2s ease;
+    }
+
+    .stage-item.selected .stage-toggle {
+      background: var(--accent-green);
+    }
+
+    .stage-toggle::after {
+      content: '';
+      position: absolute;
+      width: 18px;
+      height: 18px;
+      background: white;
+      border-radius: 50%;
+      top: 2px;
+      left: 2px;
+      transition: all 0.2s ease;
+    }
+
+    .stage-item.selected .stage-toggle::after {
+      left: 20px;
+    }
+
+    .stage-item.required .stage-toggle {
+      opacity: 0.5;
+      cursor: not-allowed;
+    }
+
+    /* 按钮 */
+    .btn-group {
+      display: flex;
+      gap: 12px;
+      margin-top: 24px;
+    }
+
+    .btn {
+      flex: 1;
+      padding: 12px 20px;
+      border: none;
+      border-radius: 8px;
+      font-size: 14px;
+      font-weight: 500;
+      cursor: pointer;
+      transition: all 0.2s ease;
+      font-family: inherit;
+    }
+
+    .btn-secondary {
+      background: var(--bg-tertiary);
+      color: var(--text-primary);
+      border: 1px solid var(--border-color);
+    }
+
+    .btn-secondary:hover {
+      background: var(--border-color);
+    }
+
+    .btn-primary {
+      background: linear-gradient(135deg, var(--accent-blue), var(--accent-purple));
+      color: white;
+    }
+
+    .btn-primary:hover {
+      transform: translateY(-1px);
+      box-shadow: 0 4px 12px rgba(74, 158, 255, 0.3);
+    }
+
+    .btn-primary:disabled {
+      opacity: 0.5;
+      cursor: not-allowed;
+      transform: none;
+      box-shadow: none;
+    }
+
+    /* 右侧面板 */
+    .right-panel {
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      min-width: 0;
+    }
+
+    .output-header {
+      padding: 16px 24px;
+      border-bottom: 1px solid var(--border-color);
+      display: flex;
+      align-items: center;
+      gap: 16px;
+    }
+
+    .output-tabs {
+      display: flex;
+      gap: 4px;
+      background: var(--bg-secondary);
+      padding: 4px;
+      border-radius: 8px;
+    }
+
+    .output-tab {
+      padding: 8px 16px;
+      border: none;
+      background: transparent;
+      color: var(--text-secondary);
+      font-size: 13px;
+      font-weight: 500;
+      cursor: pointer;
+      border-radius: 6px;
+      transition: all 0.2s ease;
+      font-family: inherit;
+    }
+
+    .output-tab:hover {
+      color: var(--text-primary);
+    }
+
+    .output-tab.active {
+      background: var(--bg-tertiary);
+      color: var(--text-primary);
+    }
+
+    .output-actions {
+      margin-left: auto;
+      display: flex;
+      gap: 8px;
+    }
+
+    .action-btn {
+      padding: 8px 12px;
+      background: var(--bg-secondary);
+      border: 1px solid var(--border-color);
+      border-radius: 6px;
+      color: var(--text-secondary);
+      font-size: 12px;
+      cursor: pointer;
+      transition: all 0.2s ease;
+      font-family: inherit;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .action-btn:hover {
+      color: var(--text-primary);
+      border-color: var(--accent-blue);
+    }
+
+    .output-content {
+      flex: 1;
+      overflow: auto;
+      padding: 24px;
+    }
+
+    /* Mermaid 图表容器 */
+    .mermaid-container {
+      background: var(--bg-secondary);
+      border-radius: 12px;
+      padding: 24px;
+      min-height: 400px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    .mermaid-container svg {
+      max-width: 100%;
+      height: auto;
+    }
+
+    /* Markdown 预览 */
+    .markdown-preview {
+      background: var(--bg-secondary);
+      border-radius: 12px;
+      padding: 24px;
+      font-size: 14px;
+    }
+
+    .markdown-preview h2 {
+      font-size: 18px;
+      font-weight: 700;
+      margin-bottom: 16px;
+      padding-bottom: 8px;
+      border-bottom: 1px solid var(--border-color);
+    }
+
+    .markdown-preview h3 {
+      font-size: 15px;
+      font-weight: 600;
+      margin-top: 24px;
+      margin-bottom: 12px;
+      color: var(--accent-blue);
+    }
+
+    .markdown-preview h4 {
+      font-size: 14px;
+      font-weight: 600;
+      margin-top: 16px;
+      margin-bottom: 8px;
+    }
+
+    .markdown-preview p {
+      margin-bottom: 12px;
+      color: var(--text-secondary);
+    }
+
+    .markdown-preview table {
+      width: 100%;
+      border-collapse: collapse;
+      margin: 16px 0;
+      font-size: 13px;
+    }
+
+    .markdown-preview th,
+    .markdown-preview td {
+      padding: 10px 12px;
+      border: 1px solid var(--border-color);
+      text-align: left;
+    }
+
+    .markdown-preview th {
+      background: var(--bg-tertiary);
+      font-weight: 600;
+    }
+
+    .markdown-preview ol,
+    .markdown-preview ul {
+      margin: 12px 0;
+      padding-left: 24px;
+    }
+
+    .markdown-preview li {
+      margin-bottom: 8px;
+    }
+
+    /* JSON 预览 */
+    .json-preview {
+      background: var(--bg-secondary);
+      border-radius: 12px;
+      padding: 24px;
+    }
+
+    .json-preview pre {
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 13px;
+      line-height: 1.5;
+      overflow-x: auto;
+      color: var(--text-secondary);
+    }
+
+    .json-preview .key {
+      color: var(--accent-purple);
+    }
+
+    .json-preview .string {
+      color: var(--accent-green);
+    }
+
+    .json-preview .number {
+      color: var(--accent-orange);
+    }
+
+    .json-preview .boolean {
+      color: var(--accent-blue);
+    }
+
+    /* 空状态 */
+    .empty-state {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      height: 100%;
+      color: var(--text-secondary);
+      text-align: center;
+      padding: 40px;
+    }
+
+    .empty-state svg {
+      width: 80px;
+      height: 80px;
+      margin-bottom: 16px;
+      opacity: 0.3;
+    }
+
+    .empty-state h3 {
+      font-size: 16px;
+      font-weight: 600;
+      margin-bottom: 8px;
+      color: var(--text-primary);
+    }
+
+    .empty-state p {
+      font-size: 14px;
+    }
+
+    /* 加载状态 */
+    .loading-spinner {
+      width: 40px;
+      height: 40px;
+      border: 3px solid var(--border-color);
+      border-top-color: var(--accent-blue);
+      border-radius: 50%;
+      animation: spin 1s linear infinite;
+    }
+
+    @keyframes spin {
+      to { transform: rotate(360deg); }
+    }
+
+    /* 自定义参与者输入 */
+    .custom-participant {
+      margin-top: 12px;
+      padding: 12px;
+      background: var(--bg-tertiary);
+      border: 1px dashed var(--border-color);
+      border-radius: 8px;
+    }
+
+    .custom-participant-row {
+      display: flex;
+      gap: 8px;
+      margin-bottom: 8px;
+    }
+
+    .custom-participant-row:last-child {
+      margin-bottom: 0;
+    }
+
+    .custom-participant-input {
+      flex: 1;
+      padding: 8px 10px;
+      background: var(--bg-secondary);
+      border: 1px solid var(--border-color);
+      border-radius: 6px;
+      color: var(--text-primary);
+      font-size: 13px;
+      font-family: inherit;
+    }
+
+    .add-participant-btn {
+      padding: 8px 12px;
+      background: transparent;
+      border: 1px solid var(--accent-blue);
+      border-radius: 6px;
+      color: var(--accent-blue);
+      font-size: 12px;
+      cursor: pointer;
+      transition: all 0.2s ease;
+      font-family: inherit;
+    }
+
+    .add-participant-btn:hover {
+      background: rgba(74, 158, 255, 0.1);
+    }
+
+    /* 槽位编辑器 */
+    .slot-editor {
+      margin-top: 12px;
+    }
+
+    .slot-item {
+      background: var(--bg-tertiary);
+      border: 1px solid var(--border-color);
+      border-radius: 8px;
+      padding: 12px;
+      margin-bottom: 10px;
+      position: relative;
+    }
+
+    .slot-item-header {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      margin-bottom: 10px;
+    }
+
+    .slot-item-header input {
+      flex: 1;
+      padding: 8px 10px;
+      background: var(--bg-secondary);
+      border: 1px solid var(--border-color);
+      border-radius: 6px;
+      color: var(--text-primary);
+      font-size: 13px;
+      font-weight: 500;
+      font-family: inherit;
+    }
+
+    .slot-item-row {
+      display: flex;
+      gap: 8px;
+      margin-bottom: 8px;
+    }
+
+    .slot-item-row:last-child {
+      margin-bottom: 0;
+    }
+
+    .slot-field {
+      flex: 1;
+    }
+
+    .slot-field-label {
+      display: block;
+      font-size: 11px;
+      color: var(--text-secondary);
+      margin-bottom: 4px;
+    }
+
+    .slot-field select,
+    .slot-field input {
+      width: 100%;
+      padding: 6px 8px;
+      background: var(--bg-secondary);
+      border: 1px solid var(--border-color);
+      border-radius: 6px;
+      color: var(--text-primary);
+      font-size: 12px;
+      font-family: inherit;
+    }
+
+    .slot-remove-btn {
+      position: absolute;
+      top: 8px;
+      right: 8px;
+      width: 24px;
+      height: 24px;
+      background: transparent;
+      border: none;
+      color: var(--text-secondary);
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      transition: all 0.2s ease;
+      font-size: 16px;
+    }
+
+    .slot-remove-btn:hover {
+      color: var(--accent-pink);
+    }
+
+    /* 多选下拉 - 来源优先级 */
+    .source-selector {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+    }
+
+    .source-tag {
+      display: flex;
+      align-items: center;
+      gap: 4px;
+      padding: 4px 8px;
+      background: var(--bg-secondary);
+      border: 1px solid var(--border-color);
+      border-radius: 4px;
+      font-size: 11px;
+      color: var(--text-secondary);
+      cursor: pointer;
+      transition: all 0.2s ease;
+      user-select: none;
+    }
+
+    .source-tag:hover {
+      border-color: var(--accent-blue);
+    }
+
+    .source-tag.selected {
+      background: rgba(74, 158, 255, 0.15);
+      border-color: var(--accent-blue);
+      color: var(--accent-blue);
+    }
+
+    .source-tag .order {
+      width: 14px;
+      height: 14px;
+      background: var(--accent-blue);
+      border-radius: 50%;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 10px;
+      color: white;
+      font-weight: 600;
+    }
+
+    .add-slot-btn {
+      width: 100%;
+      padding: 10px;
+      background: transparent;
+      border: 1px dashed var(--border-color);
+      border-radius: 6px;
+      color: var(--text-secondary);
+      font-size: 13px;
+      cursor: pointer;
+      transition: all 0.2s ease;
+      margin-top: 8px;
+      font-family: inherit;
+    }
+
+    .add-slot-btn:hover {
+      border-color: var(--accent-blue);
+      color: var(--accent-blue);
+    }
+  </style>
+</head>
+<body>
+  <div id="root"></div>
+
+  <script type="text/babel">
+    const { useState, useEffect, useRef } = React;
+
+    // 默认参与者配置
+    const DEFAULT_PARTICIPANTS = [
+      { id: 'agent', name: 'Agent', desc: '任务协调中心', required: true, selected: true },
+      { id: 'llm', name: 'LLM', desc: '语言理解与生成', required: true, selected: true },
+      { id: 'long_memory', name: '长期记忆', desc: '用户配置存储', required: true, selected: true },
+      { id: 'short_memory', name: '短期记忆', desc: '会话临时信息', required: true, selected: true },
+      { id: 'knowledge_base', name: '知识库(RAG)', desc: '文档检索', required: false, selected: true },
+      { id: 'bert', name: 'BERT分类器', desc: '意图分类', required: false, selected: false },
+      { id: 'tool_api', name: '工具API', desc: '外部系统对接', required: false, selected: true },
+    ];
+
+    // 默认阶段配置
+    const DEFAULT_STAGES = [
+      { id: 'intent_recognition', name: '意图识别', desc: '识别用户意图类型', required: true, selected: true },
+      { id: 'intent_confirm', name: '意图确认', desc: '上下文继承与确认', required: false, selected: true },
+      { id: 'slot_extraction', name: '槽位提取与记忆融合', desc: '提取参数并融合记忆', required: true, selected: true },
+      { id: 'slot_completion', name: '槽位补全', desc: '追问缺失信息', required: false, selected: true },
+      { id: 'auth_verify', name: '鉴权验证', desc: '登录态获取与验证', required: false, selected: true },
+      { id: 'pre_check', name: '执行前校验', desc: '去重/规则检查', required: false, selected: false },
+      { id: 'execution', name: '执行与反馈', desc: '调用API并返回结果', required: true, selected: true },
+    ];
+
+    // 检查图标
+    const CheckIcon = () => (
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round">
+        <polyline points="20 6 9 17 4 12"></polyline>
+      </svg>
+    );
+
+    // 主应用
+    function App() {
+      const [step, setStep] = useState(1);
+      const [activeTab, setActiveTab] = useState('mermaid');
+      const [isGenerating, setIsGenerating] = useState(false);
+      const [output, setOutput] = useState(null);
+      const mermaidRef = useRef(null);
+
+      // 表单数据
+      const [formData, setFormData] = useState({
+        intentName: '',
+        intentDesc: '',
+        systemName: '',
+        participants: DEFAULT_PARTICIPANTS,
+        stages: DEFAULT_STAGES,
+        slots: [
+          { name: '', type: 'string', required: true, sources: [] }
+        ],
+        customParticipants: []
+      });
+
+      // 更新表单字段
+      const updateField = (field, value) => {
+        setFormData(prev => ({ ...prev, [field]: value }));
+      };
+
+      // 切换参与者选择
+      const toggleParticipant = (id) => {
+        setFormData(prev => ({
+          ...prev,
+          participants: prev.participants.map(p => 
+            p.id === id && !p.required ? { ...p, selected: !p.selected } : p
+          )
+        }));
+      };
+
+      // 切换阶段选择
+      const toggleStage = (id) => {
+        setFormData(prev => ({
+          ...prev,
+          stages: prev.stages.map(s => 
+            s.id === id && !s.required ? { ...s, selected: !s.selected } : s
+          )
+        }));
+      };
+
+      // 添加槽位
+      const addSlot = () => {
+        setFormData(prev => ({
+          ...prev,
+          slots: [...prev.slots, { name: '', type: 'string', required: false, sources: [] }]
+        }));
+      };
+
+      // 更新槽位
+      const updateSlot = (index, field, value) => {
+        setFormData(prev => ({
+          ...prev,
+          slots: prev.slots.map((s, i) => i === index ? { ...s, [field]: value } : s)
+        }));
+      };
+
+      // 删除槽位
+      const removeSlot = (index) => {
+        setFormData(prev => ({
+          ...prev,
+          slots: prev.slots.filter((_, i) => i !== index)
+        }));
+      };
+
+      // 切换槽位来源
+      const toggleSlotSource = (slotIndex, source) => {
+        setFormData(prev => ({
+          ...prev,
+          slots: prev.slots.map((s, i) => {
+            if (i !== slotIndex) return s;
+            const sources = s.sources || [];
+            const sourceIndex = sources.indexOf(source);
+            if (sourceIndex === -1) {
+              // 添加到末尾
+              return { ...s, sources: [...sources, source] };
+            } else {
+              // 移除
+              return { ...s, sources: sources.filter(src => src !== source) };
+            }
+          })
+        }));
+      };
+
+      // 来源选项
+      const SOURCE_OPTIONS = ['短期记忆', '长期记忆', '用户输入', 'API查询'];
+
+      // 添加自定义参与者
+      const addCustomParticipant = () => {
+        setFormData(prev => ({
+          ...prev,
+          customParticipants: [...prev.customParticipants, { name: '', desc: '' }]
+        }));
+      };
+
+      // 更新自定义参与者
+      const updateCustomParticipant = (index, field, value) => {
+        setFormData(prev => ({
+          ...prev,
+          customParticipants: prev.customParticipants.map((p, i) => 
+            i === index ? { ...p, [field]: value } : p
+          )
+        }));
+      };
+
+      // 生成输出
+      const generateOutput = () => {
+        setIsGenerating(true);
+        
+        // 模拟生成过程
+        setTimeout(() => {
+          const selectedParticipants = formData.participants.filter(p => p.selected);
+          const selectedStages = formData.stages.filter(s => s.selected);
+          const validSlots = formData.slots.filter(s => s.name.trim());
+          const validCustomParticipants = formData.customParticipants.filter(p => p.name.trim());
+
+          // 生成 Mermaid 代码
+          const mermaidCode = generateMermaidCode(
+            formData.intentName,
+            formData.systemName,
+            selectedParticipants,
+            validCustomParticipants,
+            selectedStages,
+            validSlots
+          );
+
+          // 生成 Markdown 文档
+          const markdownDoc = generateMarkdownDoc(
+            formData.intentName,
+            formData.intentDesc,
+            formData.systemName,
+            selectedParticipants,
+            validCustomParticipants,
+            selectedStages,
+            validSlots
+          );
+
+          // 生成 JSON Schema
+          const jsonSchema = generateJsonSchema(
+            formData.intentName,
+            formData.intentDesc,
+            formData.systemName,
+            selectedParticipants,
+            validCustomParticipants,
+            selectedStages,
+            validSlots
+          );
+
+          setOutput({
+            mermaid: mermaidCode,
+            markdown: markdownDoc,
+            json: jsonSchema
+          });
+
+          setIsGenerating(false);
+        }, 500);
+      };
+
+      // 渲染 Mermaid 图表
+      useEffect(() => {
+        if (output?.mermaid && activeTab === 'mermaid' && mermaidRef.current) {
+          mermaidRef.current.innerHTML = output.mermaid;
+          mermaid.initialize({ 
+            startOnLoad: false,
+            theme: 'dark',
+            themeVariables: {
+              primaryColor: '#4a9eff',
+              primaryTextColor: '#e8e8ed',
+              primaryBorderColor: '#2a2a3a',
+              lineColor: '#4a9eff',
+              secondaryColor: '#1a1a25',
+              tertiaryColor: '#12121a',
+              background: '#0a0a0f',
+              mainBkg: '#12121a',
+              secondBkg: '#1a1a25',
+              actorBkg: '#1a1a25',
+              actorBorder: '#4a9eff',
+              actorTextColor: '#e8e8ed',
+              actorLineColor: '#4a9eff',
+              signalColor: '#e8e8ed',
+              signalTextColor: '#e8e8ed',
+              labelBoxBkgColor: '#1a1a25',
+              labelBoxBorderColor: '#2a2a3a',
+              labelTextColor: '#e8e8ed',
+              loopTextColor: '#e8e8ed',
+              noteBkgColor: '#1a1a25',
+              noteBorderColor: '#4a9eff',
+              noteTextColor: '#e8e8ed',
+              activationBkgColor: '#2a2a3a',
+              activationBorderColor: '#4a9eff',
+              sequenceNumberColor: '#0a0a0f'
+            }
+          });
+          mermaid.run({ nodes: [mermaidRef.current] });
+        }
+      }, [output, activeTab]);
+
+      // 复制到剪贴板
+      const copyToClipboard = (content) => {
+        navigator.clipboard.writeText(content);
+      };
+
+      // 下载文件
+      const downloadFile = (content, filename, type) => {
+        const blob = new Blob([content], { type });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = filename;
+        a.click();
+        URL.revokeObjectURL(url);
+      };
+
+      // 下载PNG
+      const downloadPNG = async () => {
+        if (!mermaidRef.current) return;
+        try {
+          const canvas = await html2canvas(mermaidRef.current, {
+            backgroundColor: '#0a0a0f',
+            scale: 2
+          });
+          const link = document.createElement('a');
+          link.download = `${formData.intentName}-flow.png`;
+          link.href = canvas.toDataURL('image/png');
+          link.click();
+        } catch (err) {
+          console.error('下载PNG失败:', err);
+        }
+      };
+
+      // 检查是否可以进入下一步
+      const canProceed = () => {
+        if (step === 1) {
+          return formData.intentName.trim() && formData.intentDesc.trim() && formData.systemName.trim();
+        }
+        return true;
+      };
+
+      return (
+        <div className="app-container">
+          {/* 左侧面板 */}
+          <div className="left-panel">
+            <div className="panel-header">
+              <h1>Agent 任务链规划器</h1>
+              <p>基于 CoT + ReAct 的任务链设计工具</p>
+            </div>
+
+            <div className="panel-content">
+              {/* 步骤指示器 */}
+              <div className="steps-indicator">
+                {[1, 2, 3].map(s => (
+                  <div 
+                    key={s} 
+                    className={`step-dot ${s === step ? 'active' : ''} ${s < step ? 'completed' : ''}`}
+                  />
+                ))}
+              </div>
+
+              {/* Step 1: 基础信息 */}
+              {step === 1 && (
+                <>
+                  <div className="form-section">
+                    <div className="form-section-title">基础信息</div>
+                    
+                    <div className="form-group">
+                      <label className="form-label">
+                        意图名称 <span className="required">*</span>
+                      </label>
+                      <input 
+                        type="text"
+                        className="form-input"
+                        placeholder="如：创建Bug"
+                        value={formData.intentName}
+                        onChange={e => updateField('intentName', e.target.value)}
+                      />
+                    </div>
+
+                    <div className="form-group">
+                      <label className="form-label">
+                        意图描述 <span className="required">*</span>
+                      </label>
+                      <textarea 
+                        className="form-textarea"
+                        placeholder="描述用户通过这个意图想要完成什么任务"
+                        value={formData.intentDesc}
+                        onChange={e => updateField('intentDesc', e.target.value)}
+                      />
+                    </div>
+
+                    <div className="form-group">
+                      <label className="form-label">
+                        对接系统 <span className="required">*</span>
+                      </label>
+                      <input 
+                        type="text"
+                        className="form-input"
+                        placeholder="如：禅道、Jira、钉钉"
+                        value={formData.systemName}
+                        onChange={e => updateField('systemName', e.target.value)}
+                      />
+                    </div>
+                  </div>
+
+                  <div className="form-section">
+                    <div className="form-section-title">槽位定义</div>
+                    
+                    <div className="slot-editor">
+                      {formData.slots.map((slot, index) => (
+                        <div key={index} className="slot-item">
+                          <button 
+                            className="slot-remove-btn"
+                            onClick={() => removeSlot(index)}
+                          >
+                            ×
+                          </button>
+                          <div className="slot-item-header">
+                            <input
+                              type="text"
+                              placeholder="槽位名称，如：project_name"
+                              value={slot.name}
+                              onChange={e => updateSlot(index, 'name', e.target.value)}
+                            />
+                          </div>
+                          <div className="slot-item-row">
+                            <div className="slot-field">
+                              <label className="slot-field-label">类型</label>
+                              <select
+                                value={slot.type}
+                                onChange={e => updateSlot(index, 'type', e.target.value)}
+                              >
+                                <option value="string">string</option>
+                                <option value="enum">enum</option>
+                                <option value="number">number</option>
+                                <option value="boolean">boolean</option>
+                                <option value="array">array</option>
+                              </select>
+                            </div>
+                            <div className="slot-field">
+                              <label className="slot-field-label">必填</label>
+                              <select
+                                value={slot.required}
+                                onChange={e => updateSlot(index, 'required', e.target.value === 'true')}
+                              >
+                                <option value="true">是</option>
+                                <option value="false">否</option>
+                              </select>
+                            </div>
+                          </div>
+                          <div className="slot-item-row">
+                            <div className="slot-field" style={{ flex: '1 1 100%' }}>
+                              <label className="slot-field-label">来源优先级（点击选择，顺序即优先级）</label>
+                              <div className="source-selector">
+                                {SOURCE_OPTIONS.map(source => {
+                                  const sources = slot.sources || [];
+                                  const order = sources.indexOf(source);
+                                  const isSelected = order !== -1;
+                                  return (
+                                    <div
+                                      key={source}
+                                      className={`source-tag ${isSelected ? 'selected' : ''}`}
+                                      onClick={() => toggleSlotSource(index, source)}
+                                    >
+                                      {isSelected && <span className="order">{order + 1}</span>}
+                                      {source}
+                                    </div>
+                                  );
+                                })}
+                              </div>
+                            </div>
+                          </div>
+                        </div>
+                      ))}
+                      <button className="add-slot-btn" onClick={addSlot}>
+                        + 添加槽位
+                      </button>
+                    </div>
+                  </div>
+                </>
+              )}
+
+              {/* Step 2: 参与者配置 */}
+              {step === 2 && (
+                <div className="form-section">
+                  <div className="form-section-title">参与者配置</div>
+                  
+                  <div className="participant-grid">
+                    {formData.participants.map(p => (
+                      <div 
+                        key={p.id}
+                        className={`participant-item ${p.selected ? 'selected' : ''} ${p.required ? 'required' : ''}`}
+                        onClick={() => toggleParticipant(p.id)}
+                      >
+                        <div className="participant-checkbox">
+                          <CheckIcon />
+                        </div>
+                        <div className="participant-info">
+                          <div className="participant-name">{p.name}</div>
+                          <div className="participant-desc">{p.desc}</div>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+
+                  <div className="custom-participant">
+                    <div className="form-label" style={{ marginBottom: '8px' }}>自定义参与者</div>
+                    {formData.customParticipants.map((p, index) => (
+                      <div key={index} className="custom-participant-row">
+                        <input
+                          className="custom-participant-input"
+                          placeholder="名称"
+                          value={p.name}
+                          onChange={e => updateCustomParticipant(index, 'name', e.target.value)}
+                        />
+                        <input
+                          className="custom-participant-input"
+                          placeholder="职责描述"
+                          value={p.desc}
+                          onChange={e => updateCustomParticipant(index, 'desc', e.target.value)}
+                        />
+                      </div>
+                    ))}
+                    <button className="add-participant-btn" onClick={addCustomParticipant}>
+                      + 添加参与者
+                    </button>
+                  </div>
+                </div>
+              )}
+
+              {/* Step 3: 阶段配置 */}
+              {step === 3 && (
+                <div className="form-section">
+                  <div className="form-section-title">阶段配置</div>
+                  
+                  <div className="stage-list">
+                    {formData.stages.map((s, index) => (
+                      <div 
+                        key={s.id}
+                        className={`stage-item ${s.selected ? 'selected' : ''}`}
+                        onClick={() => toggleStage(s.id)}
+                      >
+                        <div className="stage-number">{index + 1}</div>
+                        <div className="stage-content">
+                          <div className="stage-name">{s.name}</div>
+                          <div className="stage-desc">{s.desc}</div>
+                        </div>
+                        <div className={`stage-toggle ${s.required ? 'required' : ''}`} />
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
+
+              {/* 按钮组 */}
+              <div className="btn-group">
+                {step > 1 && (
+                  <button className="btn btn-secondary" onClick={() => setStep(step - 1)}>
+                    上一步
+                  </button>
+                )}
+                {step < 3 ? (
+                  <button 
+                    className="btn btn-primary" 
+                    onClick={() => setStep(step + 1)}
+                    disabled={!canProceed()}
+                  >
+                    下一步
+                  </button>
+                ) : (
+                  <button 
+                    className="btn btn-primary" 
+                    onClick={generateOutput}
+                    disabled={isGenerating}
+                  >
+                    {isGenerating ? '生成中...' : '生成任务链'}
+                  </button>
+                )}
+              </div>
+            </div>
+          </div>
+
+          {/* 右侧面板 */}
+          <div className="right-panel">
+            <div className="output-header">
+              <div className="output-tabs">
+                <button 
+                  className={`output-tab ${activeTab === 'mermaid' ? 'active' : ''}`}
+                  onClick={() => setActiveTab('mermaid')}
+                >
+                  流程图
+                </button>
+                <button 
+                  className={`output-tab ${activeTab === 'markdown' ? 'active' : ''}`}
+                  onClick={() => setActiveTab('markdown')}
+                >
+                  设计文档
+                </button>
+                <button 
+                  className={`output-tab ${activeTab === 'json' ? 'active' : ''}`}
+                  onClick={() => setActiveTab('json')}
+                >
+                  JSON Schema
+                </button>
+              </div>
+
+              {output && (
+                <div className="output-actions">
+                  <button 
+                    className="action-btn"
+                    onClick={() => {
+                      if (activeTab === 'mermaid') copyToClipboard(output.mermaid);
+                      else if (activeTab === 'markdown') copyToClipboard(output.markdown);
+                      else copyToClipboard(JSON.stringify(output.json, null, 2));
+                    }}
+                  >
+                    复制
+                  </button>
+                  {activeTab === 'mermaid' && (
+                    <button 
+                      className="action-btn"
+                      onClick={downloadPNG}
+                    >
+                      下载PNG
+                    </button>
+                  )}
+                  <button 
+                    className="action-btn"
+                    onClick={() => {
+                      if (activeTab === 'mermaid') {
+                        downloadFile(output.mermaid, `${formData.intentName}-flow.mmd`, 'text/plain');
+                      } else if (activeTab === 'markdown') {
+                        downloadFile(output.markdown, `${formData.intentName}-design.md`, 'text/markdown');
+                      } else {
+                        downloadFile(JSON.stringify(output.json, null, 2), `${formData.intentName}-schema.json`, 'application/json');
+                      }
+                    }}
+                  >
+                    {activeTab === 'mermaid' ? '下载源码' : '下载'}
+                  </button>
+                </div>
+              )}
+            </div>
+
+            <div className="output-content">
+              {isGenerating ? (
+                <div className="empty-state">
+                  <div className="loading-spinner" />
+                  <h3 style={{ marginTop: '16px' }}>正在生成任务链...</h3>
+                </div>
+              ) : output ? (
+                <>
+                  {activeTab === 'mermaid' && (
+                    <div className="mermaid-container">
+                      <div ref={mermaidRef} className="mermaid">
+                        {output.mermaid}
+                      </div>
+                    </div>
+                  )}
+                  {activeTab === 'markdown' && (
+                    <div className="markdown-preview" dangerouslySetInnerHTML={{ __html: parseMarkdown(output.markdown) }} />
+                  )}
+                  {activeTab === 'json' && (
+                    <div className="json-preview">
+                      <pre dangerouslySetInnerHTML={{ __html: syntaxHighlight(JSON.stringify(output.json, null, 2)) }} />
+                    </div>
+                  )}
+                </>
+              ) : (
+                <div className="empty-state">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5">
+                    <path d="M9 17H7A5 5 0 0 1 7 7h2" />
+                    <path d="M15 7h2a5 5 0 1 1 0 10h-2" />
+                    <line x1="8" y1="12" x2="16" y2="12" />
+                  </svg>
+                  <h3>等待生成</h3>
+                  <p>填写左侧表单后点击"生成任务链"<br />即可查看时序图和设计文档</p>
+                </div>
+              )}
+            </div>
+          </div>
+        </div>
+      );
+    }
+
+    // 生成 Mermaid 代码
+    function generateMermaidCode(intentName, systemName, participants, customParticipants, stages, slots) {
+      let code = 'sequenceDiagram\n    autonumber\n';
+      
+      // 定义参与者
+      code += '    participant U as 用户\n';
+      code += '    participant A as Agent\n';
+      
+      participants.forEach(p => {
+        if (p.id !== 'agent' && p.selected) {
+          const alias = getParticipantAlias(p.id);
+          code += `    participant ${alias} as ${p.name}\n`;
+        }
+      });
+
+      customParticipants.forEach((p, i) => {
+        code += `    participant C${i} as ${p.name}\n`;
+      });
+
+      if (participants.find(p => p.id === 'tool_api' && p.selected)) {
+        code += `    participant API as ${systemName}API\n`;
+      }
+
+      code += '\n';
+
+      // 生成阶段
+      const colors = [
+        'rgba(74, 158, 255, 0.15)',
+        'rgba(168, 85, 247, 0.15)',
+        'rgba(236, 72, 153, 0.15)',
+        'rgba(34, 197, 94, 0.15)',
+        'rgba(249, 115, 22, 0.15)',
+        'rgba(6, 182, 212, 0.15)',
+        'rgba(139, 92, 246, 0.15)'
+      ];
+
+      stages.forEach((stage, index) => {
+        if (!stage.selected) return;
+        
+        const color = colors[index % colors.length];
+        code += `    rect ${color}\n`;
+        code += `        Note over U,API: 阶段${index + 1}：${stage.name}\n`;
+        
+        // 根据阶段生成交互
+        code += generateStageInteractions(stage, participants, slots, systemName);
+        
+        code += '    end\n\n';
+      });
+
+      return code;
+    }
+
+    // 生成阶段交互
+    function generateStageInteractions(stage, participants, slots, systemName) {
+      let code = '';
+      const hasLLM = participants.find(p => p.id === 'llm' && p.selected);
+      const hasKB = participants.find(p => p.id === 'knowledge_base' && p.selected);
+      const hasBert = participants.find(p => p.id === 'bert' && p.selected);
+      const hasLM = participants.find(p => p.id === 'long_memory' && p.selected);
+      const hasSM = participants.find(p => p.id === 'short_memory' && p.selected);
+      const hasAPI = participants.find(p => p.id === 'tool_api' && p.selected);
+
+      switch (stage.id) {
+        case 'intent_recognition':
+          code += '        U->>A: [用户输入]\n';
+          if (hasSM) code += '        A->>SM: 写入当前query\n';
+          if (hasBert) {
+            code += '        A->>BERT: 意图分类\n';
+            code += '        BERT-->>A: 返回意图类型\n';
+          } else if (hasLLM) {
+            code += '        A->>LLM: 意图识别\n';
+            code += '        LLM-->>A: 返回意图类型\n';
+          }
+          break;
+
+        case 'intent_confirm':
+          code += '        A->>U: 展示意图确认选项\n';
+          code += '        U->>A: 确认意图\n';
+          if (hasSM) code += '        A->>SM: 读取上下文信息\n';
+          break;
+
+        case 'slot_extraction':
+          if (hasLLM) {
+            code += '        A->>LLM: 槽位提取(query + 上下文)\n';
+            code += '        LLM-->>A: 返回槽位信息\n';
+          }
+          if (hasSM) code += '        A->>SM: 写入短期槽位\n';
+          if (hasLM) {
+            code += '        A->>LM: 读取用户配置\n';
+            code += '        LM-->>A: 返回历史配置\n';
+            code += '        Note right of A: 检测是否需要沉淀新配置\n';
+          }
+          break;
+
+        case 'slot_completion':
+          if (hasSM) {
+            code += '        A->>SM: 检查槽位完整性\n';
+            code += '        SM-->>A: 返回缺失槽位\n';
+          }
+          if (hasLLM) {
+            code += '        A->>LLM: 生成追问话术\n';
+            code += '        LLM-->>A: 返回追问内容\n';
+          }
+          code += '        A->>U: 请补充缺失信息\n';
+          code += '        U->>A: 补充信息\n';
+          if (hasSM) code += '        A->>SM: 更新槽位\n';
+          break;
+
+        case 'auth_verify':
+          if (hasLM) {
+            code += '        A->>LM: 读取登录凭证\n';
+            code += '        LM-->>A: 返回凭证信息\n';
+          }
+          if (hasAPI) {
+            code += `        A->>API: 验证登录状态\n`;
+            code += `        API-->>A: 返回auth_token\n`;
+          }
+          if (hasSM) code += '        A->>SM: 写入auth_token\n';
+          break;
+
+        case 'pre_check':
+          if (hasSM) {
+            code += '        A->>SM: 读取槽位信息\n';
+            code += '        SM-->>A: 返回完整槽位\n';
+          }
+          if (hasKB) {
+            code += '        A->>KB: 执行去重检索\n';
+            code += '        KB-->>A: 返回相似记录\n';
+            code += '        Note right of A: 相似度>0.8则返回已有记录\n';
+          }
+          break;
+
+        case 'execution':
+          if (hasSM) {
+            code += '        A->>SM: 读取所有槽位\n';
+            code += '        SM-->>A: 返回完整参数\n';
+          }
+          if (hasLLM) {
+            code += '        A->>LLM: 生成确认话术\n';
+            code += '        LLM-->>A: 返回确认卡片\n';
+          }
+          code += '        A->>U: 请确认执行信息\n';
+          code += '        U->>A: 确认执行\n';
+          if (hasAPI) {
+            code += `        A->>API: 调用${systemName}接口\n`;
+            code += `        API-->>A: 返回执行结果\n`;
+          }
+          if (hasLLM) {
+            code += '        A->>LLM: 生成成功话术\n';
+            code += '        LLM-->>A: 返回结果描述\n';
+          }
+          code += '        A->>U: 返回执行结果\n';
+          if (hasSM) {
+            code += '        A->>SM: 清空短期记忆\n';
+            code += '        SM-->>A: cleared\n';
+          }
+          break;
+      }
+
+      return code;
+    }
+
+    // 获取参与者别名
+    function getParticipantAlias(id) {
+      const aliases = {
+        'llm': 'LLM',
+        'knowledge_base': 'KB',
+        'long_memory': 'LM',
+        'short_memory': 'SM',
+        'bert': 'BERT',
+        'tool_api': 'API'
+      };
+      return aliases[id] || id.toUpperCase();
+    }
+
+    // 生成 Markdown 文档
+    function generateMarkdownDoc(intentName, intentDesc, systemName, participants, customParticipants, stages, slots) {
+      let doc = `## 意图名称：${intentName}\n\n`;
+      doc += `**意图描述**：${intentDesc}\n\n`;
+      doc += `**对接系统**：${systemName}\n\n`;
+
+      // ========== Agent故事 ==========
+      doc += `### 一、Agent故事（用户交互流程）\n\n`;
+      doc += generateAgentStory(intentName, intentDesc, systemName, stages, slots);
+      doc += '\n';
+
+      // ========== 参与者定义 ==========
+      doc += `### 二、参与者定义\n\n`;
+      doc += `| 参与者 | 职责 | 对接方式 |\n`;
+      doc += `|--------|------|----------|\n`;
+      
+      participants.filter(p => p.selected).forEach(p => {
+        const connection = p.id === 'tool_api' ? 'HTTP API' : '内部调用';
+        doc += `| ${p.name} | ${p.desc} | ${connection} |\n`;
+      });
+
+      customParticipants.forEach(p => {
+        doc += `| ${p.name} | ${p.desc} | 待定 |\n`;
+      });
+
+      doc += '\n';
+
+      // ========== 槽位定义 ==========
+      doc += `### 三、槽位定义\n\n`;
+      doc += `| 槽位名 | 类型 | 必填 | 来源优先级 |\n`;
+      doc += `|--------|------|------|------------|\n`;
+      
+      slots.forEach(s => {
+        const sourceStr = (s.sources && s.sources.length > 0) ? s.sources.join(' → ') : '用户输入';
+        doc += `| ${s.name} | ${s.type} | ${s.required ? '是' : '否'} | ${sourceStr} |\n`;
+      });
+
+      doc += '\n';
+
+      // ========== 阶段定义 ==========
+      doc += `### 四、阶段定义\n\n`;
+      
+      stages.filter(s => s.selected).forEach((s, index) => {
+        doc += `#### 阶段${index + 1}：${s.name}\n\n`;
+        doc += `- **描述**：${s.desc}\n`;
+        doc += generateStageDetail(s, participants, slots, systemName);
+        doc += '\n';
+      });
+
+      // ========== Prompt模板 ==========
+      doc += `### 五、Prompt模板\n\n`;
+      doc += generatePromptTemplates(intentName, systemName, stages, slots);
+      doc += '\n';
+
+      // ========== 槽位澄清场景 ==========
+      doc += `### 六、槽位澄清场景\n\n`;
+      doc += generateSlotClarificationScenarios(intentName, slots);
+      doc += '\n';
+
+      // ========== 记忆管理规则 ==========
+      const hasLM = participants.find(p => p.id === 'long_memory' && p.selected);
+      const hasSM = participants.find(p => p.id === 'short_memory' && p.selected);
+
+      if (hasLM || hasSM) {
+        doc += `### 七、记忆管理规则\n\n`;
+        doc += `| 记忆类型 | 写入时机 | 清空时机 | 存储内容 |\n`;
+        doc += `|----------|----------|----------|----------|\n`;
+        
+        if (hasSM) {
+          doc += `| 短期记忆 | 每轮对话 | 任务完成/意图切换 | query、槽位、auth_token |\n`;
+        }
+        if (hasLM) {
+          doc += `| 长期记忆 | 用户确认配置时 | 不清空 | 用户配置、项目映射、登录凭证 |\n`;
+        }
+
+        doc += '\n';
+      }
+
+      // ========== 异常兜底策略 ==========
+      doc += `### 八、异常兜底策略\n\n`;
+      doc += `| 异常场景 | 处理方式 | 用户提示 |\n`;
+      doc += `|----------|----------|----------|\n`;
+      doc += `| 意图识别失败 | 展示意图选择按钮 | "请选择您要执行的操作" |\n`;
+      doc += `| 槽位提取失败 | 表单收集必填项 | "请填写以下信息" |\n`;
+      doc += `| 鉴权失败 | 引导重新登录 | "登录已过期，请重新授权" |\n`;
+      doc += `| API调用失败 | 重试或人工介入 | "操作失败，请稍后重试" |\n`;
+
+      doc += '\n';
+
+      // ========== 评测集参考 ==========
+      doc += `### 九、评测集参考\n\n`;
+      doc += generateEvaluationDataset(intentName, systemName, stages, slots);
+
+      return doc;
+    }
+
+    // 生成Agent故事
+    function generateAgentStory(intentName, intentDesc, systemName, stages, slots) {
+      const requiredSlots = slots.filter(s => s.required && s.name);
+      const slotNames = requiredSlots.map(s => s.name).join('、') || '相关参数';
+      
+      let story = `#### 场景描述\n\n`;
+      story += `用户希望通过对话方式完成「${intentName}」操作，系统需要收集${slotNames}等信息，并调用${systemName}完成任务。\n\n`;
+      
+      story += `#### 典型对话流程\n\n`;
+      story += `\`\`\`\n`;
+      story += `用户: 帮我${intentDesc}\n`;
+      story += `\n`;
+      story += `Agent: 好的，我来帮您${intentName}。\n`;
+      
+      if (requiredSlots.length > 0) {
+        story += `       请提供以下信息：\n`;
+        requiredSlots.forEach(s => {
+          story += `       - ${s.name}\n`;
+        });
+      }
+      
+      story += `\n`;
+      story += `用户: [提供${slotNames}]\n`;
+      story += `\n`;
+      story += `Agent: 收到，请确认以下信息：\n`;
+      story += `       [展示确认卡片]\n`;
+      story += `\n`;
+      story += `用户: 确认\n`;
+      story += `\n`;
+      story += `Agent: ✅ ${intentName}成功！\n`;
+      story += `       [返回结果链接/详情]\n`;
+      story += `\`\`\`\n\n`;
+
+      story += `#### 分支场景\n\n`;
+      story += `| 场景 | 触发条件 | Agent响应 |\n`;
+      story += `|------|----------|----------|\n`;
+      story += `| 信息不完整 | 必填槽位缺失 | 追问缺失信息 |\n`;
+      story += `| 信息歧义 | 槽位值模糊 | 展示选项让用户选择 |\n`;
+      story += `| 重复检测 | 发现相似记录 | 返回已有记录，询问是否继续 |\n`;
+      story += `| 用户取消 | 用户说"取消"/"算了" | 终止任务，清空短期记忆 |\n`;
+
+      return story;
+    }
+
+    // 生成Prompt模板
+    function generatePromptTemplates(intentName, systemName, stages, slots) {
+      let prompts = '';
+      const slotList = slots.filter(s => s.name).map(s => `${s.name}(${s.type}, ${s.required ? '必填' : '选填'})`).join(', ');
+
+      // 意图识别Prompt
+      if (stages.find(s => s.id === 'intent_recognition' && s.selected)) {
+        prompts += `#### 5.1 意图识别Prompt\n\n`;
+        prompts += `\`\`\`\n`;
+        prompts += `你是一个意图识别助手。根据用户输入，识别用户意图。\n\n`;
+        prompts += `## 可选意图\n`;
+        prompts += `- ${intentName}: ${slots.length > 0 ? `涉及${slotList}` : '完成相关操作'}\n`;
+        prompts += `- 其他意图: ...\n\n`;
+        prompts += `## 输入\n`;
+        prompts += `用户query: {query}\n`;
+        prompts += `对话历史: {history}\n\n`;
+        prompts += `## 输出格式(JSON)\n`;
+        prompts += `{\n`;
+        prompts += `  "intent": "意图名称",\n`;
+        prompts += `  "confidence": 0.95,\n`;
+        prompts += `  "reasoning": "判断依据"\n`;
+        prompts += `}\n`;
+        prompts += `\`\`\`\n\n`;
+      }
+
+      // 槽位提取Prompt
+      if (stages.find(s => s.id === 'slot_extraction' && s.selected)) {
+        prompts += `#### 5.2 槽位提取Prompt\n\n`;
+        prompts += `\`\`\`\n`;
+        prompts += `你是一个槽位提取助手。从用户输入中提取「${intentName}」所需的槽位信息。\n\n`;
+        prompts += `## 槽位定义\n`;
+        slots.filter(s => s.name).forEach(s => {
+          const sourceStr = (s.sources && s.sources.length > 0) ? s.sources.join(' → ') : '用户输入';
+          prompts += `- ${s.name}: 类型=${s.type}, ${s.required ? '必填' : '选填'}, 来源优先级=${sourceStr}\n`;
+        });
+        prompts += `\n## 输入\n`;
+        prompts += `用户query: {query}\n`;
+        prompts += `对话历史: {history}\n`;
+        prompts += `短期记忆: {short_memory}\n\n`;
+        prompts += `## 输出格式(JSON)\n`;
+        prompts += `{\n`;
+        prompts += `  "slots": {\n`;
+        slots.filter(s => s.name).forEach(s => {
+          prompts += `    "${s.name}": "提取值或null",\n`;
+        });
+        prompts += `  },\n`;
+        prompts += `  "missing_required": ["缺失的必填槽位"],\n`;
+        prompts += `  "ambiguous": [{"slot": "槽位名", "candidates": ["候选值1", "候选值2"]}]\n`;
+        prompts += `}\n`;
+        prompts += `\`\`\`\n\n`;
+      }
+
+      // 槽位澄清Prompt
+      if (stages.find(s => s.id === 'slot_completion' && s.selected)) {
+        prompts += `#### 5.3 槽位澄清话术生成Prompt\n\n`;
+        prompts += `\`\`\`\n`;
+        prompts += `你是一个对话助手。根据缺失的槽位信息，生成自然的追问话术。\n\n`;
+        prompts += `## 规则\n`;
+        prompts += `1. 语气友好，不要机械\n`;
+        prompts += `2. 多个缺失槽位时，合并为一次追问\n`;
+        prompts += `3. 如果有候选值，以选项形式展示\n`;
+        prompts += `4. 提供"取消"选项\n\n`;
+        prompts += `## 输入\n`;
+        prompts += `意图: ${intentName}\n`;
+        prompts += `已有槽位: {filled_slots}\n`;
+        prompts += `缺失槽位: {missing_slots}\n`;
+        prompts += `歧义槽位: {ambiguous_slots}\n\n`;
+        prompts += `## 输出\n`;
+        prompts += `直接输出追问话术文本，不要JSON格式。\n`;
+        prompts += `\`\`\`\n\n`;
+      }
+
+      // 任务规划Prompt
+      prompts += `#### 5.4 任务规划Prompt (ReAct)\n\n`;
+      prompts += `\`\`\`\n`;
+      prompts += `你是一个任务规划助手，使用ReAct框架规划「${intentName}」的执行步骤。\n\n`;
+      prompts += `## 可用工具\n`;
+      prompts += `- validate_auth: 验证${systemName}登录状态\n`;
+      prompts += `- query_${systemName.toLowerCase()}: 查询${systemName}数据\n`;
+      prompts += `- create_${intentName.toLowerCase().replace(/[^a-z]/g, '_')}: 执行${intentName}操作\n\n`;
+      prompts += `## 当前状态\n`;
+      prompts += `槽位: {slots}\n`;
+      prompts += `鉴权状态: {auth_status}\n\n`;
+      prompts += `## 输出格式\n`;
+      prompts += `Thought: [分析当前状态]\n`;
+      prompts += `Action: [选择工具]\n`;
+      prompts += `Action Input: [工具参数JSON]\n`;
+      prompts += `\n`;
+      prompts += `或者任务完成时:\n`;
+      prompts += `Thought: [分析结果]\n`;
+      prompts += `Final Answer: [返回给用户的结果]\n`;
+      prompts += `\`\`\`\n\n`;
+
+      // 结果生成Prompt
+      prompts += `#### 5.5 结果话术生成Prompt\n\n`;
+      prompts += `\`\`\`\n`;
+      prompts += `你是一个对话助手。根据${intentName}的执行结果，生成友好的回复话术。\n\n`;
+      prompts += `## 输入\n`;
+      prompts += `执行结果: {result}\n`;
+      prompts += `是否成功: {success}\n`;
+      prompts += `错误信息: {error}\n\n`;
+      prompts += `## 规则\n`;
+      prompts += `1. 成功时：简洁告知结果，附上链接\n`;
+      prompts += `2. 失败时：说明原因，给出建议\n`;
+      prompts += `3. 不要过度客套\n\n`;
+      prompts += `## 输出\n`;
+      prompts += `直接输出话术文本。\n`;
+      prompts += `\`\`\`\n`;
+
+      return prompts;
+    }
+
+    // 生成槽位澄清场景
+    function generateSlotClarificationScenarios(intentName, slots) {
+      let scenarios = '';
+      
+      scenarios += `#### 6.1 场景枚举\n\n`;
+      scenarios += `| 场景类型 | 触发条件 | 话术示例 |\n`;
+      scenarios += `|----------|----------|----------|\n`;
+      scenarios += `| 单槽位缺失 | 1个必填槽位为空 | "请告诉我[槽位名]是什么？" |\n`;
+      scenarios += `| 多槽位缺失 | 2+必填槽位为空 | "还需要您提供以下信息：[槽位列表]" |\n`;
+      scenarios += `| 槽位歧义 | 槽位值有多个候选 | "[槽位名]您是指：1. xxx 2. yyy？" |\n`;
+      scenarios += `| 槽位校验失败 | 格式/范围不合法 | "[槽位名]格式不正确，请输入[格式要求]" |\n`;
+      scenarios += `| 槽位确认 | 关键操作前 | "请确认以下信息：[槽位摘要]" |\n\n`;
+
+      scenarios += `#### 6.2 话术模板\n\n`;
+      
+      const requiredSlots = slots.filter(s => s.required && s.name);
+      const optionalSlots = slots.filter(s => !s.required && s.name);
+
+      scenarios += `**单槽位缺失**\n`;
+      if (requiredSlots.length > 0) {
+        scenarios += `\`\`\`\n`;
+        scenarios += `请问${requiredSlots[0].name || '相关信息'}是什么？\n`;
+        scenarios += `\`\`\`\n\n`;
+      }
+
+      scenarios += `**多槽位缺失**\n`;
+      scenarios += `\`\`\`\n`;
+      scenarios += `好的，我来帮您${intentName}。请提供以下信息：\n`;
+      requiredSlots.forEach(s => {
+        scenarios += `• ${s.name}\n`;
+      });
+      scenarios += `\`\`\`\n\n`;
+
+      scenarios += `**槽位歧义**\n`;
+      scenarios += `\`\`\`\n`;
+      scenarios += `您提到的"xxx"，我找到了多个匹配项：\n`;
+      scenarios += `1. [候选项1]\n`;
+      scenarios += `2. [候选项2]\n`;
+      scenarios += `请选择一个，或输入更精确的名称。\n`;
+      scenarios += `\`\`\`\n\n`;
+
+      scenarios += `**执行确认**\n`;
+      scenarios += `\`\`\`\n`;
+      scenarios += `请确认以下${intentName}信息：\n`;
+      slots.filter(s => s.name).forEach(s => {
+        scenarios += `• ${s.name}: {${s.name}}\n`;
+      });
+      scenarios += `\n确认无误请回复"确认"，需要修改请告诉我。\n`;
+      scenarios += `\`\`\`\n`;
+
+      return scenarios;
+    }
+
+    // 生成评测集参考
+    function generateEvaluationDataset(intentName, systemName, stages, slots) {
+      let dataset = '';
+      
+      dataset += `#### 9.1 意图识别评测集\n\n`;
+      dataset += `| Query | 期望意图 | 难度 | 备注 |\n`;
+      dataset += `|-------|----------|------|------|\n`;
+      dataset += `| 帮我${intentName} | ${intentName} | 简单 | 直接表达 |\n`;
+      dataset += `| 我想${intentName.replace('创建', '新建').replace('查询', '看看')} | ${intentName} | 简单 | 同义表达 |\n`;
+      dataset += `| ${intentName}一下 | ${intentName} | 简单 | 口语化 |\n`;
+      dataset += `| 能不能帮我在${systemName}上${intentName} | ${intentName} | 中等 | 带系统名 |\n`;
+      dataset += `| 这个问题解决不了，记一下 | ${intentName} | 困难 | 隐式意图 |\n`;
+      dataset += `| 行/好的/可以 | 上下文继承 | 困难 | 需结合上文 |\n\n`;
+
+      dataset += `#### 9.2 槽位提取评测集\n\n`;
+      dataset += `| Query | 期望槽位 | 难度 | 备注 |\n`;
+      dataset += `|-------|----------|------|------|\n`;
+      
+      slots.filter(s => s.name).forEach(s => {
+        dataset += `| ${s.name}是xxx | {"${s.name}": "xxx"} | 简单 | 直接给出 |\n`;
+      });
+      
+      if (slots.length >= 2) {
+        const s1 = slots[0]?.name || 'slot1';
+        const s2 = slots[1]?.name || 'slot2';
+        dataset += `| ${s1}是aaa，${s2}是bbb | {"${s1}": "aaa", "${s2}": "bbb"} | 中等 | 多槽位 |\n`;
+      }
+      dataset += `| 就用上次的配置 | 从长期记忆读取 | 困难 | 记忆引用 |\n\n`;
+
+      dataset += `#### 9.3 端到端评测集\n\n`;
+      dataset += `| 对话轮次 | 用户输入 | 期望Agent响应 | 检查点 |\n`;
+      dataset += `|----------|----------|---------------|--------|\n`;
+      dataset += `| T1 | 帮我${intentName} | 询问必填槽位 | 意图识别正确 |\n`;
+      dataset += `| T2 | [提供部分信息] | 追问缺失槽位 | 槽位提取正确 |\n`;
+      dataset += `| T3 | [补充信息] | 展示确认卡片 | 槽位完整 |\n`;
+      dataset += `| T4 | 确认 | 执行成功反馈 | API调用成功 |\n\n`;
+
+      dataset += `#### 9.4 异常场景评测集\n\n`;
+      dataset += `| 场景 | 用户输入 | 期望响应 | 检查点 |\n`;
+      dataset += `|------|----------|----------|--------|\n`;
+      dataset += `| 鉴权失败 | [正常请求] | 引导重新登录 | 异常处理 |\n`;
+      dataset += `| 重复创建 | [重复内容] | 返回已有记录 | 去重检测 |\n`;
+      dataset += `| 中途取消 | 算了不弄了 | 清空记忆，确认取消 | 任务终止 |\n`;
+      dataset += `| 意图切换 | 不${intentName}了，帮我查个东西 | 切换到新意图 | 上下文处理 |\n`;
+
+      return dataset;
+    }
+
+    // 生成阶段详情
+    function generateStageDetail(stage, participants, slots, systemName) {
+      let detail = '';
+      
+      switch (stage.id) {
+        case 'intent_recognition':
+          detail += '- **输入**：用户query\n';
+          detail += '- **处理**：意图分类 + 上下文融合\n';
+          detail += '- **输出**：意图类型\n';
+          detail += '- **异常分支**：识别失败 → 展示意图选择按钮\n';
+          break;
+
+        case 'intent_confirm':
+          detail += '- **输入**：识别到的意图\n';
+          detail += '- **处理**：展示确认选项，支持意图切换\n';
+          detail += '- **输出**：用户确认的意图\n';
+          detail += '- **异常分支**：用户切换意图 → 重新进入意图识别\n';
+          break;
+
+        case 'slot_extraction':
+          detail += '- **输入**：query + 短期记忆\n';
+          detail += '- **处理**：\n';
+          detail += '  1. LLM槽位提取\n';
+          detail += '  2. 长期记忆读取用户配置\n';
+          detail += '  3. 检测沉淀触发条件\n';
+          detail += '- **输出**：融合后的槽位集合\n';
+          detail += '- **异常分支**：新配置 → 引导用户确认并沉淀\n';
+          break;
+
+        case 'slot_completion':
+          detail += '- **输入**：当前槽位集合\n';
+          detail += '- **处理**：检查必填槽位完整性，生成追问\n';
+          detail += '- **输出**：完整的槽位集合\n';
+          detail += '- **异常分支**：用户拒绝填写 → 取消任务\n';
+          break;
+
+        case 'auth_verify':
+          detail += '- **输入**：用户凭证\n';
+          detail += `- **处理**：验证${systemName}登录状态\n`;
+          detail += '- **输出**：auth_token\n';
+          detail += '- **异常分支**：验证失败 → 引导重新登录\n';
+          break;
+
+        case 'pre_check':
+          detail += '- **输入**：完整槽位\n';
+          detail += '- **处理**：RAG检索相似记录\n';
+          detail += '- **输出**：校验结果\n';
+          detail += '- **异常分支**：相似度>0.8 → 返回已有记录\n';
+          break;
+
+        case 'execution':
+          detail += '- **输入**：完整槽位 + auth_token\n';
+          detail += `- **处理**：调用${systemName} API\n`;
+          detail += '- **输出**：执行结果\n';
+          detail += '- **后处理**：清空短期记忆\n';
+          break;
+      }
+
+      return detail;
+    }
+
+    // 生成 JSON Schema
+    function generateJsonSchema(intentName, intentDesc, systemName, participants, customParticipants, stages, slots) {
+      return {
+        intent: {
+          name: intentName,
+          description: intentDesc,
+          targetSystem: systemName
+        },
+        participants: [
+          ...participants.filter(p => p.selected).map(p => ({
+            id: p.id,
+            name: p.name,
+            role: p.desc,
+            required: p.required
+          })),
+          ...customParticipants.map((p, i) => ({
+            id: `custom_${i}`,
+            name: p.name,
+            role: p.desc,
+            required: false
+          }))
+        ],
+        slots: slots.map(s => ({
+          name: s.name,
+          type: s.type,
+          required: s.required,
+          sourcePriority: (s.sources && s.sources.length > 0) ? s.sources : ['用户输入']
+        })),
+        stages: stages.filter(s => s.selected).map((s, index) => ({
+          order: index + 1,
+          id: s.id,
+          name: s.name,
+          description: s.desc,
+          required: s.required
+        })),
+        memoryConfig: {
+          shortTerm: {
+            writeOn: ['每轮对话'],
+            clearOn: ['任务完成', '意图切换'],
+            stores: ['query', 'slots', 'auth_token']
+          },
+          longTerm: {
+            writeOn: ['用户确认配置时'],
+            clearOn: [],
+            stores: ['用户配置', '项目映射', '登录凭证']
+          }
+        },
+        errorHandling: [
+          { scenario: '意图识别失败', action: '展示意图选择按钮', userPrompt: '请选择您要执行的操作' },
+          { scenario: '槽位提取失败', action: '表单收集必填项', userPrompt: '请填写以下信息' },
+          { scenario: '鉴权失败', action: '引导重新登录', userPrompt: '登录已过期，请重新授权' },
+          { scenario: 'API调用失败', action: '重试或人工介入', userPrompt: '操作失败，请稍后重试' }
+        ]
+      };
+    }
+
+    // 简单的 Markdown 解析
+    function parseMarkdown(md) {
+      return md
+        .replace(/^## (.*$)/gim, '<h2>$1</h2>')
+        .replace(/^### (.*$)/gim, '<h3>$1</h3>')
+        .replace(/^#### (.*$)/gim, '<h4>$1</h4>')
+        .replace(/\*\*(.*?)\*\*/g, '<strong>$1</strong>')
+        .replace(/^\| (.*) \|$/gim, (match) => {
+          const cells = match.slice(1, -1).split('|').map(c => c.trim());
+          return '<tr>' + cells.map(c => `<td>${c}</td>`).join('') + '</tr>';
+        })
+        .replace(/(<tr>.*<\/tr>\n?)+/g, '<table>$&</table>')
+        .replace(/<table>(<tr><td>-+<\/td>)+<\/tr>/g, '<table>')
+        .replace(/^- (.*$)/gim, '<li>$1</li>')
+        .replace(/(<li>.*<\/li>\n?)+/g, '<ul>$&</ul>')
+        .replace(/^  (\d+)\. (.*$)/gim, '<li>$2</li>')
+        .replace(/\n\n/g, '</p><p>')
+        .replace(/\n/g, '<br>')
+        .replace(/^(.*)$/gm, (match) => {
+          if (!match.startsWith('<')) return `<p>${match}</p>`;
+          return match;
+        });
+    }
+
+    // JSON 语法高亮
+    function syntaxHighlight(json) {
+      return json
+        .replace(/("(\\u[a-zA-Z0-9]{4}|\\[^u]|[^\\"])*"(\s*:)?|\b(true|false|null)\b|-?\d+(?:\.\d*)?(?:[eE][+\-]?\d+)?)/g, (match) => {
+          let cls = 'number';
+          if (/^"/.test(match)) {
+            if (/:$/.test(match)) {
+              cls = 'key';
+            } else {
+              cls = 'string';
+            }
+          } else if (/true|false/.test(match)) {
+            cls = 'boolean';
+          }
+          return `<span class="${cls}">${match}</span>`;
+        });
+    }
+
+    // 渲染应用
+    ReactDOM.createRoot(document.getElementById('root')).render(<App />);
+  </script>
+</body>
+</html>
